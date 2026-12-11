@@ -104,6 +104,28 @@ public class BiobuzzHardware {
         imu.resetYaw();
     }
 
+    public void resetDriveState() {
+        stateInitialized = false;
+        stopMotors();
+        resetStallMonitor();
+    }
+
+    public void resetDriveEncoders() {
+        if (leftDrive == null || rightDrive == null) return;
+        leftDrive.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+        rightDrive.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+        leftDrive.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        rightDrive.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+    }
+
+    public double getLeftDriveInches() {
+        return (leftDrive != null) ? leftDrive.getCurrentPosition() / TICKS_PER_INCH : 0.0;
+    }
+
+    public double getRightDriveInches() {
+        return (rightDrive != null) ? rightDrive.getCurrentPosition() / TICKS_PER_INCH : 0.0;
+    }
+    
     public void resetStallMonitor() {
         stallWindowTimer.reset();
         lastStallCheckLeftIn = getLeftDriveInches();
@@ -141,12 +163,6 @@ public class BiobuzzHardware {
             return motorsCommanded && (dLeft < 0.50) && (dRight < 0.50) && (dYaw < 3.0);
         }
         return false;
-    }
-
-    public void resetDriveState() {
-        stateInitialized = false;
-        resetStallMonitor();
-        stopMotors();
     }
 
     public void configureFlywheelPid() {
