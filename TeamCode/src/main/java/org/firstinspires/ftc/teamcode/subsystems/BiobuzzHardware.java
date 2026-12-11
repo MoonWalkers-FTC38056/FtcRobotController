@@ -78,7 +78,8 @@ public class BiobuzzHardware {
         leftIntakeServo = hardwareMap.get(CRServo.class, "left_intake_servo");
         rightIntakeServo = hardwareMap.get(CRServo.class, "right_intake_servo");
         windmill = hardwareMap.get(CRServo.class, "windmill");
-
+        batteryVoltageSensor = hardwareMap.voltageSensor.iterator().next();
+        
         intake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         rightIntakeServo.setDirection(DcMotorSimple.Direction.REVERSE);
         intake.setDirection(DcMotor.Direction.FORWARD);
@@ -125,7 +126,7 @@ public class BiobuzzHardware {
     public double getRightDriveInches() {
         return (rightDrive != null) ? rightDrive.getCurrentPosition() / TICKS_PER_INCH : 0.0;
     }
-    
+
     public void resetStallMonitor() {
         stallWindowTimer.reset();
         lastStallCheckLeftIn = getLeftDriveInches();

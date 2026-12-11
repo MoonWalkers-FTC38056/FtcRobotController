@@ -8,6 +8,7 @@ import org.firstinspires.ftc.teamcode.BiobuzzAuto.Alliance;
 import org.firstinspires.ftc.teamcode.BiobuzzAuto.StartSide;
 import org.firstinspires.vision.VisionPortal;
 import org.firstinspires.vision.apriltag.AprilTagDetection;
+import org.firstinspires.vision.apriltag.AprilTagPoseFtc;
 import org.firstinspires.vision.apriltag.AprilTagProcessor;
 
 import java.util.List;
@@ -53,8 +54,6 @@ public class BiobuzzVision {
 
             cameraAvailable = true;
         } catch (Exception e) {
-            // Camera unplugged or not in Robot Configuration -> fall back cleanly to
-            // IMU-only mode
             aprilTagProcessor = null;
             visionPortal = null;
             cameraAvailable = false;
@@ -94,13 +93,14 @@ public class BiobuzzVision {
         boolean sawSameAlliance = false;
 
         for (AprilTagDetection det : detections) {
-            if (det.id == expectedId) {
+            int tagId = det.getId();
+            if (tagId == expectedId) {
                 return TagCheckResult.MATCHED_EXPECTED;
             }
-            if (det.id == otherSameAllianceId) {
+            if (tagId == otherSameAllianceId) {
                 sawSameAlliance = true;
             }
-            if (det.id == oppGardenId || det.id == oppFlowerId) {
+            if (tagId == oppGardenId || tagId == oppFlowerId) {
                 return TagCheckResult.WRONG_ALLIANCE_TAG;
             }
         }
@@ -114,10 +114,9 @@ public class BiobuzzVision {
         }
         int expectedId = getExpectedTagId(alliance, side);
         List<AprilTagDetection> detections = aprilTagProcessor.getDetections();
-        if (detections == null)
-            return false;
+        if (detections == null) return false;
         for (AprilTagDetection det : detections) {
-            if (det.id == expectedId && det.ftcPose != null) {
+            if (det.getId() == expectedId && det.getFtcPose() != null) {
                 return true;
             }
         }
@@ -130,11 +129,11 @@ public class BiobuzzVision {
         }
         int expectedId = getExpectedTagId(alliance, side);
         List<AprilTagDetection> detections = aprilTagProcessor.getDetections();
-        if (detections == null)
-            return 0.0;
+        if (detections == null) return 0.0;
         for (AprilTagDetection det : detections) {
-            if (det.id == expectedId && det.ftcPose != null) {
-                return det.ftcPose.bearing + CAMERA_YAW_OFFSET_DEG;
+            AprilTagPoseFtc pose = det.getFtcPose();
+            if (det.getId() == expectedId && pose != null) {
+                return pose.bearing + CAMERA_YAW_OFFSET_DEG;
             }
         }
         return 0.0;
@@ -150,9 +149,8 @@ public class BiobuzzVision {
         }
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < detections.size(); i++) {
-            if (i > 0)
-                sb.append(", ");
-            sb.append("#").append(detections.get(i).id);
+            if (i > 0) sb.append(", ");
+            sb.append("#").append(detections.get(i).getId());
         }
         return sb.toString();
     }
