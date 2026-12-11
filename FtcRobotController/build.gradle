@@ -1,0 +1,16 @@
+apply from: '../build.common.gradle'
+apply from: '../build.dependencies.gradle'
+
+android {
+    namespace = 'com.qualcomm.ftcrobotcontroller'
+
+    defaultConfig {
+        applicationId 'com.qualcomm.ftcrobotcontroller'
+        versionCode 56
+        versionName '10.2'
+    }
+
+    packagingOptions {
+        jniLibs.useLegacyPackaging true
+    }
+}
