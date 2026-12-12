@@ -5,12 +5,12 @@
  * =========================================================================
  *
  * --- DRIVER CONTROLS (gamepad1) ---
- * Left Stick Y         : Forward / Reverse Throttle (cubed curve for fine control)
- * Right Stick X        : Turn Left / Right (cubed curve for fine control)
+ * Left Stick           : control direction (cubed curve for fine control)
+ * Right Trigger        :    
  * Left Bumper (Hold)   : Slow / Precision Aim Mode (scales drive speed to 45%)
- * Right Bumper (Hold)  : Turbo / Defense Mode (overrides cubed curve for full linear torque)
+ * Left joystick button (Hold)  : Turbo / Defense Mode (overrides cubed curve for full linear torque)
  *
- * --- OPERATOR CONTROLS (gamepad2 / gamepad1 fallback) ---
+ * --- OPERATOR CONTROLS (gamepad2) ---
  * Auto-Intake          : Intake & corner gecko servos run continuously EXCEPT when firing or unjamming
  * Left Trigger (Hold)  : Pause Intake (temporarily stops intake if you want to avoid picking up a piece)
  * Right Trigger (Hold) : Auto-Fire Sequence (pauses intake -> spins flywheel -> rumbles at target TPS -> feeds)
@@ -137,12 +137,13 @@ public class BiobuzzTeleOp extends LinearOpMode {
         while (opModeIsActive()) {
             // A. Driver 1: Tank Arcade Drive (cubed curve for fine control; linear when RB held)
             double rawForward = -gamepad1.left_stick_y;
-            double rawTurn = gamepad1.right_stick_x;
+            double rawTurn = gamepad1.left_stick_x;
 
-            double forward = gamepad1.right_bumper ? rawForward : Math.pow(rawForward, 3);
-            double turn = gamepad1.right_bumper ? rawTurn : Math.pow(rawTurn, 3);
+            double forward = gamepad1.gamepad1.left_stick_button ? rawForward : Math.pow(rawForward, 3);
+            double turn = gamepad1.left_stick_button ? rawTurn : Math.pow(rawTurn, 3);
 
-            double speedScale = gamepad1.left_bumper ? SLOW_MODE_MULTIPLIER : 1.0;
+            double speedScale = gamepad1.right_trigger;
+            speedScale = gamepad1.left_bumper ? speedScale *= SLOW_MODE_MULTIPLIER : speedScale;
             robot.setArcadeDrive(forward, turn, speedScale);
 
             // B. Operator: Always-On Intake (pauses automatically during firing, unjamming, or LT hold)
@@ -160,25 +161,25 @@ public class BiobuzzTeleOp extends LinearOpMode {
             }
 
             // C. Operator: Flywheel Presets, Pre-Spin & Live Tuning
-            boolean yPressed = gamepad2.y || gamepad1.y;
+            boolean yPressed = gamepad2.y;
             if (yPressed && !lastYPressed) {
                 preSpinEnabled = !preSpinEnabled;
             }
             lastYPressed = yPressed;
 
-            if (gamepad2.a || gamepad1.a) {
+            if (gamepad2.a) {
                 targetFlywheelTps = BiobuzzHardware.GARDEN_SHOT_TPS;
             } else if (gamepad2.x || gamepad1.x) {
                 targetFlywheelTps = BiobuzzHardware.FLOWER_SHOT_TPS;
             }
 
-            boolean dpadUp = gamepad2.dpad_up || gamepad1.dpad_up;
+            boolean dpadUp = gamepad2.dpad_up;
             if (dpadUp && !lastDpadUp) {
                 targetFlywheelTps += 100.0;
             }
             lastDpadUp = dpadUp;
 
-            boolean dpadDown = gamepad2.dpad_down || gamepad1.dpad_down;
+            boolean dpadDown = gamepad2.dpad_down;
             if (dpadDown && !lastDpadDown) {
                 targetFlywheelTps = Math.max(500.0, targetFlywheelTps - 100.0);
             }
@@ -205,7 +206,7 @@ public class BiobuzzTeleOp extends LinearOpMode {
             String presetLabel = targetFlywheelTps == BiobuzzHardware.GARDEN_SHOT_TPS ? "GARDEN" :
                     (targetFlywheelTps == BiobuzzHardware.FLOWER_SHOT_TPS ? "FLOWER" : "CUSTOM");
             String driveModeLabel = gamepad1.left_bumper ? "SLOW (45%)" :
-                    (gamepad1.right_bumper ? "TURBO" : "NORMAL");
+                    (gamepad1.left_stick_button ? "TURBO" : "NORMAL");
 
             telemetry.addData("Shooter [RT=Fire | B=Unjam]", "%s", shooterFsm.getCurrentState());
             telemetry.addData("Flywheel [D-Pad U/D +/-100]", "%.0f / %.0f [%s]",
@@ -218,9 +219,9 @@ public class BiobuzzTeleOp extends LinearOpMode {
         robot.stopAllMechanisms();
     }
     private boolean isFireTriggerHeld() {
-        return gamepad2.right_trigger > 0.25 || gamepad1.right_trigger > 0.25;
+        return gamepad2.right_trigger > 0.25;
     }
     private boolean isUnjamPressed() {
-        return gamepad2.b || gamepad1.b;
+        return gamepad2.b;
     }
 }
