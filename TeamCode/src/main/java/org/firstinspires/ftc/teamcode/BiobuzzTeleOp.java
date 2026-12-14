@@ -1,12 +1,25 @@
 /*
  * =========================================================================
+ * FILE: BiobuzzTeleOp.java
+ * PACKAGE: org.firstinspires.ftc.teamcode
+ *
+ * ARCHITECTURE OVERVIEW:
+ * Main TeleOp OpMode for the BIOBUZZ robot. Runs on a single main loop that
+ * coordinates four subsystems simultaneously without blocking:
+ *   1. Arcade Drivetrain  : Cubed-curve joystick scaling with slow/turbo modifiers.
+ *   2. Auto-Intake System : Runs continuously unless paused, firing, or unjamming.
+ *   3. Shooter FSM        : Managed via FsmEngine (IDLE -> SPINNING_UP -> FIRING / UNJAMMING).
+ *   4. Telemetry & Haptics: Sends live data to Driver Station & FTC Dashboard, plus
+ *                           triggers controller rumble alerts for target RPM & endgame.
+ *
+ * =========================================================================
  * BIOBUZZ TELEOP CONTROL MAP (Gamepad 1 Driver + Gamepad 2 Operator)
  * Note: All Operator controls also work on Gamepad 1 as a single-driver fallback.
  * =========================================================================
  *
  * --- DRIVER CONTROLS (gamepad1) ---
  * Left Stick           : control direction (cubed curve for fine control)
- * Right Trigger        :    
+ * Right Trigger        : Throttle / speed scale
  * Left Bumper (Hold)   : Slow / Precision Aim Mode (scales drive speed to 45%)
  * Left joystick button (Hold)  : Turbo / Defense Mode (overrides cubed curve for full linear torque)
  *
@@ -38,12 +51,20 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import org.firstinspires.ftc.teamcode.fsm.FsmEngine;
 import org.firstinspires.ftc.teamcode.subsystems.BiobuzzHardware;
 
+/**
+ * Two-driver TeleOp OpMode utilizing {@link FsmEngine} to automate flywheel spin-up
+ * and feeding sequences while maintaining simultaneous drivetrain and intake control.
+ */
 @Config
 @TeleOp(name = "BIOBUZZ Two-Driver TeleOp", group = "TeleOp")
 public class BiobuzzTeleOp extends LinearOpMode {
 
+    /** Speed multiplier applied when Driver 1 holds the Left Bumper for precision alignment. */
     public static double SLOW_MODE_MULTIPLIER = 0.45;
 
+    /**
+     * Discrete operating states for the shooter and feeder mechanisms.
+     */
     public enum ShooterState {
         IDLE,
         SPINNING_UP,
@@ -63,10 +84,15 @@ public class BiobuzzTeleOp extends LinearOpMode {
 
     private final ElapsedTime matchTimer = new ElapsedTime();
 
+    /**
+     * Main OpMode entry point. Initializes robot hardware, configures the shooter FSM,
+     * waits for match start, and runs the primary TeleOp control loop until stopped.
+     */
     @Override
     public void runOpMode() {
         robot = new BiobuzzHardware(hardwareMap, true);
 
+        // Configure the non-blocking Shooter Finite State Machine
         FsmEngine<ShooterState> shooterFsm = new FsmEngine<>(
                 ShooterState.IDLE,
                 null,
@@ -76,6 +102,7 @@ public class BiobuzzTeleOp extends LinearOpMode {
                 }
         );
 
+        // State 1: IDLE - Wait for fire trigger (via fault interrupt) or unjam button
         shooterFsm.register(ShooterState.IDLE)
                 .onUpdate(() -> {
                     robot.setWindmill(0.0);
@@ -86,6 +113,7 @@ public class BiobuzzTeleOp extends LinearOpMode {
                 .withFaultCheck(this::isFireTriggerHeld)
                 .withTimeout(Double.POSITIVE_INFINITY, ShooterState.SPINNING_UP, ShooterState.SPINNING_UP);
 
+        // State 2: SPINNING_UP - Accelerate flywheel; proceed to FIRING at target speed or after 1.2s timeout
         shooterFsm.register(ShooterState.SPINNING_UP)
                 .onUpdate(() -> {
                     robot.setWindmill(0.0);
@@ -95,6 +123,7 @@ public class BiobuzzTeleOp extends LinearOpMode {
                 .withTimeout(1.2, ShooterState.IDLE, ShooterState.FIRING)
                 .until(() -> robot.isFlywheelAtTarget(targetFlywheelTps), ShooterState.FIRING);
 
+        // State 3: FIRING - Run windmill feeder and alert drivers with haptic rumble once
         shooterFsm.register(ShooterState.FIRING)
                 .onUpdate(() -> {
                     robot.setFlywheelVelocity(targetFlywheelTps);
@@ -109,6 +138,7 @@ public class BiobuzzTeleOp extends LinearOpMode {
                 .onExit(() -> robot.setWindmill(0.0))
                 .until(() -> !isFireTriggerHeld(), ShooterState.IDLE);
 
+        // State 4: UNJAMMING - Reverse flywheel and windmill until B button is released
         shooterFsm.register(ShooterState.UNJAMMING)
                 .onUpdate(() -> {
                     robot.setFlywheelVelocity(-800.0);
@@ -120,6 +150,7 @@ public class BiobuzzTeleOp extends LinearOpMode {
                 })
                 .until(() -> !isUnjamPressed(), ShooterState.IDLE);
 
+        // Initialization loop: display control bindings until the driver presses START
         while (!isStarted() && !isStopRequested()) {
             telemetry.addLine("=== BIOBUZZ TELEOP READY (AUTO-INTAKE ENABLED) ===");
             telemetry.addLine("DRIVER [GP1]: L-Stick=Drive | R-Stick=Turn | LB=Slow | RB=Turbo");
@@ -134,12 +165,13 @@ public class BiobuzzTeleOp extends LinearOpMode {
         shooterFsm.start();
         FtcDashboard dashboard = FtcDashboard.getInstance();
 
+        // Main TeleOp execution loop (~50 Hz)
         while (opModeIsActive()) {
             // A. Driver 1: Tank Arcade Drive (cubed curve for fine control; linear when RB held)
             double rawForward = -gamepad1.left_stick_y;
             double rawTurn = gamepad1.left_stick_x;
 
-            double forward = gamepad1.gamepad1.left_stick_button ? rawForward : Math.pow(rawForward, 3);
+            double forward = gamepad1.left_stick_button ? rawForward : Math.pow(rawForward, 3);
             double turn = gamepad1.left_stick_button ? rawTurn : Math.pow(rawTurn, 3);
 
             double speedScale = gamepad1.right_trigger;
@@ -218,9 +250,16 @@ public class BiobuzzTeleOp extends LinearOpMode {
         }
         robot.stopAllMechanisms();
     }
+
+    /**
+     * Checks whether the operator is actively holding the right trigger to initiate/continue firing.
+     *
+     * @return {@code true} if {@code gamepad2.right_trigger} exceeds the 0.25 deadzone.
+     */
     private boolean isFireTriggerHeld() {
         return gamepad2.right_trigger > 0.25;
     }
+
     private boolean isUnjamPressed() {
         return gamepad2.b;
     }
