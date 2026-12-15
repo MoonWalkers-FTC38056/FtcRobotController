@@ -82,6 +82,7 @@ public class BiobuzzHardware {
         
         intake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         rightIntakeServo.setDirection(DcMotorSimple.Direction.REVERSE);
+        leftIntakeServo.setDirection(DcMotorSimple.Direction.FORWARD);
         intake.setDirection(DcMotor.Direction.FORWARD);
 
         configureFlywheelPid();
